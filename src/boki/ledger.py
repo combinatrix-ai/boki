@@ -16,7 +16,7 @@ from ._maker_docs import maker_doc
 from .layouts import IFRS, JGAAP, USGAAP, Kind, Layout, Standard  # noqa: F401  (re-exported)
 from .shapes import Kernel, _check_kernel_distribution
 from .series import Const, Data, Fn, Named, Series, lift, smax, smin
-from .units import _DIMENSIONLESS, Dims, Unit, UnitError, _describe
+from .units import _DIMENSIONLESS, Dims, Quantity, Unit, UnitError, _describe
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from ._makers import GeneralBS, GeneralPL
     from .model import Model
     from .statements import Fiscal
-    from .units import Quantity
 
 MONTH_DIM = ("month", -1)
 
@@ -638,12 +637,17 @@ def _line_maker(entity: "Entity", kind: Kind, create: Callable[..., LineItem], t
 
 def _amount(entity: "Entity", x, what: str) -> Series:
     """An amount per period in currency. A rate per time (JPY/month) is integrated by period length.
-    A dict gives amounts in selected periods ({"2027-06": 50 * JPY}), as loan draw= does."""
+    A dict gives amounts in selected periods ({"2027-06": 50 * JPY}), as loan draw= does.
+    A plain number takes the entity's currency, once the currency is known."""
     s = Data(x) if isinstance(x, dict) else lift(x)
     if s.unit is not None and MONTH_DIM in s.unit:
         s = s * entity.model.period_length
     if s.unit is not None and s.unit != _DIMENSIONLESS:
         entity._check_currency(s.unit, what)
+    elif entity._currency is not None:
+        # A plain number is an amount in the entity's currency: give it that unit so it
+        # combines with currency series (a loan's repay= against its balance, say).
+        s = s * lift(Quantity(1, entity._currency))
     return s
 
 

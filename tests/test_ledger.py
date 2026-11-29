@@ -545,6 +545,10 @@ def test_finance_functions():
     from boki.lib import macrs, pmt
     assert pmt(0.05 / 12, 360, 100_000) == pytest.approx(536.8216, abs=1e-4)
     assert pmt(0, 10, 100) == 10
+    with pytest.raises(ValueError, match="must not be zero"):
+        pmt(0.05, 0, 100_000)
+    with pytest.raises(ValueError, match="must not be zero"):
+        pmt(0, 0, 100_000)
     m = b.Model("x", start=0, periods=7, step=year)
     capex = b.by_year({0: 100, 1: 0})
     r = m.render()
@@ -871,6 +875,15 @@ def test_amounts_take_a_dict_of_periods_like_loan_draws():
     assert r[fee.balance] == [0, 0, 20, 20, 20, 20]
     with pytest.raises(TypeError, match="not both"):
         co.bs.deposit("twice", 1 * JPY, data={0: 1 * JPY})
+
+
+def test_loan_repay_takes_a_plain_number_as_the_entity_currency():
+    m, co = shop_model()
+    loan = co.bs.loan("bank", draw={0: 1_200 * JPY}, rate=0, repay=200)
+    co.checks.cash(level="off")      # these tests are about something other than funding
+    r = m.render()
+    assert r[loan.principal] == pytest.approx([0, 200, 200, 200, 200, 200])
+    assert r[loan.balance] == pytest.approx([1200, 1000, 800, 600, 400, 200])
 
 
 def test_data_series_cannot_be_defined_and_says_how_to_combine():

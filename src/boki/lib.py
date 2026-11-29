@@ -770,6 +770,8 @@ def xnpv(cash_flows, rate, dates) -> Series:
 
 
 def _pmt(rate, n, pv):
+    if n == 0:
+        raise ValueError("pmt: the number of periods n must not be zero")
     if rate == 0:
         return pv / n
     return pv * rate / (1 - (1 + rate) ** -n)
@@ -802,6 +804,8 @@ def pmt(rate, n, pv) -> Series | Quantity | float:
     ------
     UnitError
         At construction, if ``rate`` is a scalar quantity with units.
+    ValueError
+        If ``n`` is zero: at construction for scalar arguments, at evaluation for a series.
 
     See Also
     --------

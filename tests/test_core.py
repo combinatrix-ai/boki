@@ -5,6 +5,11 @@ from boki.lib import compound, discount, fade, irr, npv
 from boki.units import USD
 
 
+def test_model_with_a_dated_start_needs_periods_or_end():
+    with pytest.raises(ValueError, match="needs periods= or end="):
+        b.Model("t", start="2027-01", step=b.month)
+
+
 def test_expressions_lag_where_and_reductions():
     m = b.Model("t", start="2027-01", periods=4, step=b.month)
     x = m.series("x", m.t * 10)

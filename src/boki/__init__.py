@@ -1,4 +1,4 @@
-"""boki: business-plan modeling with lazy series, units, explicit solving, and (soon) a double-entry ledger."""
+"""boki: business-plan modeling with lazy series, units, explicit solving, and a double-entry ledger."""
 from . import export, layouts, lib, units
 from .evaluator import CycleError
 from .excel import EquivalenceError

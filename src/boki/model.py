@@ -263,6 +263,8 @@ class Timeline:
             return cls([Period(None, k, str(start + i)) for i in range(n)])
         d = parse_date(start)
         if n is None:
+            if end is None:
+                raise ValueError("a dated start needs periods= or end=")
             last = parse_date(end)
             n = ((last.year - d.year) * 12 + last.month - d.month) // k + 1
         periods = []
