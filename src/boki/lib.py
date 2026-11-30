@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -348,7 +349,7 @@ def gordon(cash_flow, rate, growth) -> Series:
     return lift(cash_flow) / (lift(rate) - lift(growth))
 
 
-def npv(cash_flows, rate, at: int = -1, initial=None) -> Series:
+def npv(cash_flows, rate, at: float = -1, initial=None) -> Series:
     """Return the present value of cash flows at a per-period discount rate.
 
     Each period's flow arrives at the end of the period, as in `discount` and Excel's ``NPV``. The value is as of
@@ -363,10 +364,11 @@ def npv(cash_flows, rate, at: int = -1, initial=None) -> Series:
         Discount rate, dimensionless and per period: ``0.01`` is 1% per period, whether the period is a month or a
         year. A `Series` is a rate that changes by period (for example a WACC set year by year): each flow is
         discounted by the product of ``1 + rate`` over the periods up to and including its own, as `discount` does.
-    at : int, optional
+    at : int or float, optional
         Period whose end the value is taken at. ``-1`` is the start of the model, ``0`` the end of the first
-        period. With a constant rate it can be any period, including one after the end of the model; with a
-        `Series` rate that varies by period it must be ``-1`` or a period of the model. The default is ``-1``.
+        period. With a constant rate it can be any period, including one after the end of the model or a fraction
+        such as ``-0.5`` for the middle of the first period; with a `Series` rate that varies by period it must be
+        ``-1`` or a period of the model. The default is ``-1``.
     initial : scalar, Quantity, or Series, optional
         A flow at the start of the model, such as an investment at closing, valued as of that date. If it is `None`,
         there is none. The default is `None`.
@@ -378,11 +380,14 @@ def npv(cash_flows, rate, at: int = -1, initial=None) -> Series:
 
     Raises
     ------
+    TypeError
+        At construction, if ``at`` is not a number, such as a period label like ``"FY2027"``.
     UnitError
         At construction, if ``rate`` has units, such as a rate per time like ``0.1 / b.year``. Convert it with
         ``rate * m.period_length``.
     ValueError
-        At construction, if ``rate`` is a `Series` that varies by period and ``at`` is below ``-1``.
+        At construction, if ``at`` is not finite, or if ``rate`` is a `Series` that varies by period and ``at`` is
+        not an integer from ``-1``.
     IndexError
         At evaluation, if ``rate`` is a `Series` that varies by period and ``at`` is after the last period.
 
@@ -421,7 +426,16 @@ def npv(cash_flows, rate, at: int = -1, initial=None) -> Series:
     >>> r = m.render()
     >>> round(r[b.lib.npv(rent, 0.12 / 12)], 2)
     294.1
-    """  # noqa: DOC105, DOC107, DOC502
+    """  # noqa: DOC105, DOC107, DOC503
+    if isinstance(at, bool) or not isinstance(at, numbers.Real):
+        raise TypeError(f"npv(at={at!r}): at= is a period number, such as 0 for the end of the first period")
+    try:
+        number = float(at)
+    except OverflowError:
+        number = math.inf
+    if not math.isfinite(number):
+        raise ValueError(f"npv(at={at!r}): at= must be finite")
+    at = int(number) if number.is_integer() else number    # the Excel formula gets this number, never repr(at)
     rate = lift(rate)
     _dimensionless(rate, "npv's rate")
     first = lift(initial if initial is not None else 0)
@@ -438,7 +452,7 @@ def npv(cash_flows, rate, at: int = -1, initial=None) -> Series:
 
 def _npv_by_period(cash_flows, rate, at, first, unit) -> Series:
     """npv at a rate per period: (initial + Σ flow × discount factor) / the discount factor at the end of `at`."""
-    if at < -1:
+    if not isinstance(at, int) or at < -1:
         raise ValueError(f"npv(at={at}): with a rate per period, at= is a period of the model (-1 for its start)")
     factor = discount(rate)
 

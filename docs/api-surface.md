@@ -117,7 +117,7 @@ Generated from `docs/reference/public-api.toml` by `tools/api_inventory.py`. Do 
 | `lookup` | public | function | numpydoc | 0 | `(x, table: 'dict') -> 'Series'` |
 | `macrs` | public | function | numpydoc | 0 | `(years: 'int') -> 'Kernel'` |
 | `nol` | public | function | numpydoc | 0 | `(base, opening=0, cap=None) -> 'NOL'` |
-| `npv` | public | function | numpydoc | 0 | `(cash_flows, rate, at: 'int' = -1, initial=None) -> 'Series'` |
+| `npv` | public | function | numpydoc | 0 | `(cash_flows, rate, at: 'float' = -1, initial=None) -> 'Series'` |
 | `pmt` | public | function | numpydoc | 0 | `(rate, n, pv) -> 'Series \| Quantity \| float'` |
 | `ssfa` | public | function | numpydoc | 0 | `(kg: 'float', w: 'float', attachment: 'float', detachment: 'float', p: 'float' = 0.5, floor: 'float' = 0.2) -> 'float'` |
 | `straight_line` | public | function | numpydoc | 0 | `(years: 'int', half_year: 'bool' = True) -> 'Kernel'` |

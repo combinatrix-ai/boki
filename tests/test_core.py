@@ -700,3 +700,54 @@ def test_reading_a_period_outside_the_model_names_the_series():
     x = m.series("x", 1 + m.t)
     with pytest.raises(IndexError, match=r"period 7 is outside the model \(0\.\.2\) for x"):
         m.render()._r.value(x, 7)
+
+
+@pytest.mark.parametrize("at", ["FY2027", "0", None])
+def test_npv_at_must_be_a_period_number(at):
+    m = b.Model("m", start="2027-01", periods=3, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20, 2: 30})
+    with pytest.raises(TypeError, match="at="):
+        npv(flows, 0.1, at=at)
+
+
+@pytest.mark.parametrize("at", [float("nan"), float("inf"), 10 ** 400])
+def test_npv_at_must_be_finite(at):
+    m = b.Model("m", start="2027-01", periods=3, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20, 2: 30})
+    with pytest.raises(ValueError, match="finite"):
+        npv(flows, 0.1, at=at)
+
+
+def test_npv_at_mid_year_with_a_constant_rate():
+    m = b.Model("m", start="2027-01", periods=2, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20})
+    assert m.render()[npv(flows, 0.1, at=-0.5)] == pytest.approx(10 / 1.1 ** 0.5 + 20 / 1.1 ** 1.5)
+
+
+def test_npv_at_a_fraction_with_a_rate_per_period_is_rejected():
+    m = b.Model("m", start="2027-01", periods=2, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20})
+    rate = m.series("rate", data={0: 0.1, 1: 0.2})
+    with pytest.raises(ValueError, match="period of the model"):
+        npv(flows, rate, at=-0.5)
+
+
+def test_npv_writes_at_into_excel_as_a_number(tmp_path):
+    import enum
+    from fractions import Fraction
+
+    import openpyxl
+
+    class Offset(int, enum.Enum):
+        END = 0
+
+    m = b.Model("m", start="2027-01", periods=2, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20})
+    values = [m.series(f"v{i}", npv(flows, 0.1, at=at)) for i, at in enumerate([Offset.END, Fraction(-1, 2)])]
+    r = m.render()
+    assert r[values[0]] == pytest.approx(r[npv(flows, 0.1, at=0)])
+    assert r[values[1]] == pytest.approx(r[npv(flows, 0.1, at=-0.5)])
+    r.to_excel(tmp_path / "npv.xlsx", b.styles.plain)
+    formulas = [c.value for row in openpyxl.load_workbook(tmp_path / "npv.xlsx")["Model"].iter_rows() for c in row
+                if isinstance(c.value, str) and "NPV(" in c.value]
+    assert len(formulas) == 2 and not any("Offset" in f or "Fraction" in f for f in formulas), formulas
