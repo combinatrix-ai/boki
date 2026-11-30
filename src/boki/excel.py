@@ -457,6 +457,15 @@ class _Writer:
         self.guards: set[tuple] = set()    # (cell, part) written as NA() to avoid a circular reference
         self.guard_notes: list[str] = []   # what break_cycles did, for the warning
         self._formulas: dict[tuple[int, int], str] = {}   # formulas from break_cycles, reused by write_rows
+        self.computed_cells: set = set()   # openpyxl cells holding a formula boki built (see computed)
+
+    def computed(self, cell, value):
+        """Write a number or a formula that boki built. write() turns every other string into text, so a name or
+        label that starts with "=" shows as written instead of becoming a formula."""
+        cell.value = value
+        if isinstance(value, str):
+            self.computed_cells.add(cell)
+        return cell
 
     def plan(self):
         """The passes before writing: collect the rows to show, verify rewrites, give rows to what the translations
@@ -1960,7 +1969,7 @@ class _Writer:
             num_fmt = (self._money_format(st.scale if money_digits else 1, st.scale) if is_money else
                        st.percent_format() if is_pct else
                        ('#,##0.0_);(#,##0.0);"–"_)' if isinstance(base_val, float) and not base_val.is_integer() else None))
-            active_cell = inp.cell(r, FIRST_COL, f"=INDEX({first_scen_col}{r}:{last_scen_col}{r},1,$C$3)")
+            active_cell = self.computed(inp.cell(r, FIRST_COL), f"=INDEX({first_scen_col}{r}:{last_scen_col}{r},1,$C$3)")
             active_cell.font = F(bold=True, color=BLACK)
             if num_fmt:
                 active_cell.number_format = num_fmt
@@ -1994,7 +2003,7 @@ class _Writer:
                 if node.scenarios:
                     for t in range(self.n):
                         col_l = _col(FIRST_COL - 1 + t)
-                        c = inp.cell(r, FIRST_COL + t, f"=INDEX({col_l}{r + 1}:{col_l}{r + n_scen},$C$3)")
+                        c = self.computed(inp.cell(r, FIRST_COL + t), f"=INDEX({col_l}{r + 1}:{col_l}{r + n_scen},$C$3)")
                         c.font = F(bold=True, color=BLACK)
                     for j, (sname, sr) in enumerate(zip(scens, scen_results)):
                         rr = r + 1 + j
@@ -2054,7 +2063,7 @@ class _Writer:
                 for j, c_val in enumerate(sens.col_values):
                     hc = ws.cell(hdr_r, FIRST_COL + j)
                     if isinstance(c_val, S.Series):
-                        hc.value = "=" + self.f(c_val, 0)
+                        self.computed(hc, "=" + self.f(c_val, 0))
                         self.report.formulas += 1
                     elif isinstance(c_val, Quantity):
                         hc.value = _value(c_val.value)
@@ -2072,7 +2081,7 @@ class _Writer:
                     rc = ws.cell(rr, 1)
                     if isinstance(r_val, S.Series):
                         expr = self.f(r_val, 0)
-                        rc.value = "=" + expr
+                        self.computed(rc, "=" + expr)
                         self.report.formulas += 1
                         linked = any(f"{q}!" in expr for q in other_sheets)
                         rc.font = F(bold=True, color=GREEN if st.colors and linked else BLACK)
@@ -2096,7 +2105,7 @@ class _Writer:
                             expr = self.f(spec.expr, 0)
                         finally:
                             self._axis_refs = {}
-                        c.value = "=" + expr
+                        self.computed(c, "=" + expr)
                         self.report.formulas += 1
                         is_hl = sens.highlight is not None and sens.highlight == (i, j)
                         linked = any(f"{q}!" in expr for q in other_sheets)
@@ -2139,7 +2148,7 @@ class _Writer:
                         self._active_panel_cell = (sheet_name, rr, FIRST_COL + j)
                         try:
                             expr = self.f(val, 0)
-                            c.value = "=" + expr
+                            self.computed(c, "=" + expr)
                             self.report.formulas += 1
                             linked = any(f"{q}!" in expr for q in other_sheets)
                             color = GREEN if st.colors and linked else BLACK
@@ -2293,6 +2302,10 @@ class _Writer:
             wb.move_sheet("Model", offset=len(wb.sheetnames) - 1 - wb.sheetnames.index("Model"))
         for sheet in wb.worksheets:
             sheet.sheet_view.showGridLines = st.gridlines
+            # _cells, not iter_rows(): iter_rows() would create a cell at every empty position it passes
+            for c in sheet._cells.values():
+                if isinstance(c.value, str) and c not in self.computed_cells:
+                    c.data_type = "s"
         wb.save(path)
         return self.report
 
@@ -2383,7 +2396,7 @@ class _Writer:
                         expr = f"SUM({col_l}{nums[0]}:{col_l}{nums[-1]})"
                     else:
                         expr = "+".join(f"{col_l}{n}" for n in nums) if nums else "0"
-                    cell.value = "=" + expr
+                    self.computed(cell, "=" + expr)
                     if styled:
                         cell.font = F(bold=strong, italic=is_ratio and not strong, color=BLACK)
                     self.report.formulas += 1
@@ -2392,7 +2405,7 @@ class _Writer:
                     t_eff = 0 if row.node.scalar else t
                     source = self.cell(row.node, t_eff) if id(row.node) in self.row_of else self.ref(row.node, t_eff)
                     expr = _shown(source, row.factor * row.link_sign)
-                    cell.value = "=" + expr
+                    self.computed(cell, "=" + expr)
                     if styled:
                         linked = any(f"{q}!" in expr for q in other_sheets)
                         color = GREEN if st.colors and linked else BLACK
@@ -2428,7 +2441,7 @@ class _Writer:
                     if _boolean(self._active_expr(row)):
                         formula = f"IF({formula},1,0)"     # SUM over a range skips TRUE/FALSE; store 1/0
                     shown_expr = _shown(formula, row.factor)
-                    cell.value = "=" + shown_expr
+                    self.computed(cell, "=" + shown_expr)
                     if styled:
                         linked = any(f"{q}!" in shown_expr for q in other_sheets)
                         color = GREEN if st.colors and linked else BLACK
@@ -2489,7 +2502,7 @@ class _Writer:
             r = first_row + i
             rows.append(r)
             ws.cell(r, 1, label)
-            ws.cell(r, 2, f'=IF(MIN({_col(FIRST_COL - 1)}{r}:{last}{r})=1,"OK","FAIL")')
+            self.computed(ws.cell(r, 2), f'=IF(MIN({_col(FIRST_COL - 1)}{r}:{last}{r})=1,"OK","FAIL")')
             for t in range(self.n):
                 if id(node) in self.row_of:
                     expr = self.ref(node, t, qualified=True)
@@ -2501,11 +2514,11 @@ class _Writer:
                         expr = "0"
                     else:
                         expr = f"IF({expr},1,0)"
-                c = ws.cell(r, FIRST_COL + t, f"={expr}")
+                c = self.computed(ws.cell(r, FIRST_COL + t), f"={expr}")
                 c.number_format = '"OK";"FAIL";"FAIL"'
                 c.alignment = Alignment(horizontal="right")
         self.sheet_now = prev_sheet
-        ws.cell(5, 2, f'=IF(COUNTIF(B{rows[0]}:B{rows[-1]},"FAIL")=0,"OK","FAIL")').font = F(bold=True)
+        self.computed(ws.cell(5, 2), f'=IF(COUNTIF(B{rows[0]}:B{rows[-1]},"FAIL")=0,"OK","FAIL")').font = F(bold=True)
         red, green = PatternFill("solid", fgColor="F8D7DA"), Font(color="15803D", bold=True)
         ws.conditional_formatting.add(f"B5:B{rows[-1]}", FormulaRule(formula=['B5="FAIL"'], fill=red,
                                                                     font=Font(color="B91C1C", bold=True)))
@@ -2604,7 +2617,7 @@ class _Writer:
             r = ws.max_row + 1
             ws.cell(r, 1, "  " * level + label).font = Font(bold=strong)
             for t, v in enumerate(cells):
-                c = ws.cell(r, FIRST_COL + t, v)
+                c = self.computed(ws.cell(r, FIRST_COL + t), v)
                 c.number_format = "#,##0"
                 if strong:
                     c.font = Font(bold=True)
@@ -2802,7 +2815,7 @@ class _Statements:
         if kind == "header":
             return r
         for t, v in enumerate(cells):
-            c = ws.cell(r, FIRST_COL + t, v)
+            c = self.w.computed(ws.cell(r, FIRST_COL + t), v)
             c.number_format = st.percent_format() if kind == "ratio" else \
                 (st.dollar_format() if dollar and st.dollars else st.number_format())
             linked = isinstance(v, str) and any(f"{q}!" in v for q in self.w.row_sheets)
