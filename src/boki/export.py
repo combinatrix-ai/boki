@@ -63,8 +63,9 @@ def to_beancount(result: "Result", entity: "Entity", currency: str | None = None
     Raises
     ------
     ValueError
-        At evaluation, if the model's periods are not dated, or if ``currency`` is omitted and the entity's books are
-        not in one currency (for example when nothing has been booked).
+        At evaluation, if the model's periods are not dated, if ``currency`` is omitted and the entity's books are
+        not in one currency (for example when nothing has been booked), or if Beancount cannot read the currency as a
+        commodity name, such as ``usd`` or ``TRUE``.
 
     See Also
     --------
@@ -111,12 +112,14 @@ def to_beancount(result: "Result", entity: "Entity", currency: str | None = None
         if unit is None or len(unit) != 1 or next(iter(unit))[1] != 1:
             raise ValueError("pass currency= (the books' unit is not a single currency)")
         currency = next(iter(unit))[0]
+    if not _COMMODITY.fullmatch(currency) or currency in _RESERVED:
+        raise ValueError(f"currency {currency!r} is not a commodity name Beancount can read")
     names = _account_names(entity)
-    lines = [f'option "title" "{entity.name}"', f'option "operating_currency" "{currency}"', ""]
+    lines = [f'option "title" {_quoted(entity.name)}', f'option "operating_currency" "{currency}"', ""]
     opened = periods[0].start - timedelta(days=1)
     for a, name in names.items():
         lines.append(f'{opened} open {name} {currency}')
-        lines.append(f'  boki-name: "{a.name}"')
+        lines.append(f"  boki-name: {_quoted(a.name)}")
     lines.append("")
     opening = [(names[a], result[entity._balance(a).opening][0] * (1 if a.side == "asset" else -1))
                for a in entity._accounts]
@@ -133,7 +136,7 @@ def to_beancount(result: "Result", entity: "Entity", currency: str | None = None
                 continue
             day = periods[t].end - timedelta(days=1)
             amount = f"{v:.2f}"
-            lines.append(f'{day} * "{p.name}"')
+            lines.append(f"{day} * {_quoted(p.name)}")
             lines.append(f"  {names[p.debit]:<60} {amount} {currency}")
             lines.append(f"  {names[p.credit]:<60} {_neg(amount)} {currency}")
     return "\n".join(lines) + "\n"
@@ -141,6 +144,14 @@ def to_beancount(result: "Result", entity: "Entity", currency: str | None = None
 
 def _neg(amount: str) -> str:
     return amount[1:] if amount.startswith("-") else f"-{amount}"
+
+
+_COMMODITY = re.compile(r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?|/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?")
+_RESERVED = {"TRUE", "FALSE", "NULL"}
+
+
+def _quoted(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 __all__ = ["to_beancount"]

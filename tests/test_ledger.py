@@ -1000,3 +1000,48 @@ def test_declaring_the_shared_receivable_collides_and_points_to_opening():
     co.bs.receivable("Accounts receivable", opening=100 * JPY)
     with pytest.raises(ValueError, match=r"opening= on the PL row"):
         co.pl.revenue("sales", 100 * JPY / month, settle=b.delay(1))
+
+
+def test_beancount_export_keeps_names_inside_their_quotes():
+    from beancount import loader
+    from beancount.core import data
+
+    from boki.export import to_beancount
+
+    m = b.Model('shop "A" \\ B', start="2027-01", periods=2, step=month)
+    co = m.entity('shop "A" \\ B', standard=b.JGAAP)
+    co.bs.opening(cash=1_000 * JPY)
+    injected = 'Rent" \n2027-01-15 * "forged'
+    co.pl.sga(injected, 50 * JPY / month)
+    entries, errors, options = loader.load_string(to_beancount(m.render(), co))
+    assert errors == []
+    assert options["title"] == 'shop "A" \\ B'
+    narrations = [e.narration for e in entries if isinstance(e, data.Transaction)]
+    assert "forged" not in narrations
+    assert narrations.count(injected) == 2
+    opened = {e.meta["boki-name"] for e in entries if isinstance(e, data.Open)}
+    assert injected in opened
+
+
+@pytest.mark.parametrize("currency", ["usd", "USD\n2027-01-01 open Assets:Forged", "U S D", "", "AB-", "TRUE"])
+def test_beancount_export_rejects_a_currency_beancount_cannot_read(currency):
+    from boki.export import to_beancount
+
+    m, co = shop_model()
+    co.bs.opening(cash=1_000 * JPY)
+    co.pl.sga("Rent", 50 * JPY / month)
+    with pytest.raises(ValueError, match="currency"):
+        to_beancount(m.render(), co, currency=currency)
+
+
+@pytest.mark.parametrize("currency", ["A", "HOOL.A", "/6J", "C" * 30])
+def test_beancount_export_accepts_commodity_names_beancount_reads(currency):
+    from beancount import loader
+
+    from boki.export import to_beancount
+
+    m, co = shop_model()
+    co.bs.opening(cash=1_000 * JPY)
+    co.pl.sga("Rent", 50 * JPY / month)
+    _, errors, _ = loader.load_string(to_beancount(m.render(), co, currency=currency))
+    assert errors == []
