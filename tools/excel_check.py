@@ -116,7 +116,7 @@ def check(plan_dir: Path, keep: Path | None = None) -> dict:
     st = excel.styles.banker
     from boki.layouts import Stage
     for e in result.model.entities:
-        sheets_of = {k: excel._sheet_name(f"{e.name} {k}") for k in ("IS", "BS", "CF")}
+        sheets_of = {k: report.statements[(e.name, k)] for k in ("IS", "BS", "CF")}
         groups = excel.column_groups(result.model, e, st)
         want = [(sheets_of["IS"], st.label(k.name, e.standard), getattr(e.pl, k.name), False)
                 for k in e.layout.pl if isinstance(k, Stage)]
@@ -136,7 +136,7 @@ def check(plan_dir: Path, keep: Path | None = None) -> dict:
         # schedules: each closing balance (opening + movements on the sheet) equals the ledger balance
         accounts = [a for group in excel.schedule_accounts(e).values() for a in group]
         if accounts:
-            name = excel._sheet_name(f"{e.name} Schedules")
+            name = report.statements[(e.name, "Schedules")]
             ws_, vals = wb[name], sheets.get(name.upper(), {})
             closing = [r for r in range(1, ws_.max_row + 1) if ws_.cell(r, 1).value == st.label("closing", e.standard)]
             for a, row in zip(accounts, closing):

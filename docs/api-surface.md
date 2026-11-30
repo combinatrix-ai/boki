@@ -829,10 +829,11 @@ Generated from `docs/reference/public-api.toml` by `tools/api_inventory.py`. Do 
 | `formulas` | readonly | attribute | - | 0 |  |
 | `guarded` | readonly | attribute | - | 0 |  |
 | `reasons` | readonly | attribute | - | 0 |  |
+| `statements` | readonly | attribute | - | 0 |  |
 | `unnamed` | readonly | attribute | - | 0 |  |
 | `unplaced` | readonly | attribute | - | 3 |  |
 | `values` | readonly | attribute | - | 1 |  |
-| `__init__` | internal | method | numpydoc | 0 | `(formulas: 'int' = 0, values: 'int' = 0, data: 'int' = 0, guarded: 'int' = 0, reasons: 'dict[str, int]' = <factory>, unnamed: 'list[str]' = <factory>, unplaced: 'list[str]' = <factory>) -> None` |
+| `__init__` | internal | method | numpydoc | 0 | `(formulas: 'int' = 0, values: 'int' = 0, data: 'int' = 0, guarded: 'int' = 0, reasons: 'dict[str, int]' = <factory>, unnamed: 'list[str]' = <factory>, unplaced: 'list[str]' = <factory>, statements: 'dict[tuple[str, str], str]' = <factory>) -> None` |
 
 ## CheckFailed
 

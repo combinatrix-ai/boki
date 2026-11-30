@@ -8,6 +8,7 @@ verified against target. b.link shows a placed row again elsewhere, as a referen
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from ._dataclass_docs import document_init
@@ -810,6 +811,16 @@ def section(title: str, entries) -> Section:
     return Section(title, tuple(entries))
 
 
+
+_SHEET_FORBIDDEN = re.compile(r"[\[\]:*?/\\\x00-\x1f\ufffe\uffff\ud800-\udfff]")
+_OOXML_ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")   # a reader decodes "_x0041_" to "A", renaming the sheet
+
+
+def _excel_length(text: str) -> int:
+    """Length as Excel counts it for a sheet name, in UTF-16 code units: an emoji counts twice."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
 def sheet(name: str, entries, *, money: str | float | int | None = None) -> Sheet:
     """Make a workbook sheet of placed rows, in reading order.
 
@@ -819,8 +830,10 @@ def sheet(name: str, entries, *, money: str | float | int | None = None) -> Shee
     Parameters
     ----------
     name : str
-        The sheet's name. Required. ``Inputs``, ``Model`` and ``Checks`` are the workbook's own sheets, in any
-        capitalization.
+        The sheet's name. Required. Excel takes 1 to 31 characters (an emoji counts as two), none of ``[]:*?/\\``,
+        not starting or ending with an apostrophe, and reserves ``History``. A ``_x0041_``-style escape is refused
+        too, because spreadsheet apps decode it and rename the sheet. ``Inputs``, ``Model`` and ``Checks`` are
+        the workbook's own sheets, in any capitalization.
     entries : iterable
         The sections, blocks, panels, rows, links, and series, in order. Required.
     money : str, float, or int, optional
@@ -834,7 +847,8 @@ def sheet(name: str, entries, *, money: str | float | int | None = None) -> Shee
     Raises
     ------
     ValueError
-        At construction, if ``name`` is ``Inputs``, ``Model`` or ``Checks``, in any capitalization.
+        At construction, if ``name`` is not a sheet name Excel takes, or is ``Inputs``, ``Model`` or ``Checks``, in
+        any capitalization.
 
     See Also
     --------
@@ -866,6 +880,10 @@ def sheet(name: str, entries, *, money: str | float | int | None = None) -> Shee
     ...
     ValueError: b.sheet('Model'): that name is the workbook's own sheet
     """  # noqa: DOC105, DOC107
+    if (not 1 <= _excel_length(name) <= 31 or _SHEET_FORBIDDEN.search(name) or _OOXML_ESCAPE.search(name)
+            or name[0] == "'" or name[-1] == "'" or name.casefold() == "history"):
+        raise ValueError(f"b.sheet({name!r}): an Excel sheet name has 1 to 31 characters, none of []:*?/\\, control "
+                         "characters or _xHHHH_ escapes, does not start or end with an apostrophe, and is not History")
     if name.casefold() in {"inputs", "model", "checks"}:
         raise ValueError(f"b.sheet({name!r}): that name is the workbook's own sheet")
     if money is not None:

@@ -268,6 +268,9 @@ class Report:
     unplaced : list, optional
         Labels of any rows that remained on the ``Model`` sheet when ``omit_unused_model=True``. Empty when every
         needed calculation lives on placed sheets. The default is an empty list.
+    statements : dict, optional
+        The title of each statement sheet, as ``{(entity name, statement): title}``, such as
+        ``{("Widget Co", "IS"): "Widget Co IS"}``. The default is an empty dict.
 
     Attributes
     ----------
@@ -285,6 +288,8 @@ class Report:
         The unnamed tables found.
     unplaced : list[str]
         Labels of rows left on the ``Model`` sheet when ``omit_unused_model=True``.
+    statements : dict[tuple[str, str], str]
+        The sheet title of each entity's statements.
 
     See Also
     --------
@@ -319,6 +324,7 @@ class Report:
     reasons: dict[str, int] = field(default_factory=dict)
     unnamed: list[str] = field(default_factory=list)   # data rows without a name; to_excel raises on any
     unplaced: list[str] = field(default_factory=list)  # rows left on Model when omit_unused_model=True
+    statements: dict[tuple[str, str], str] = field(default_factory=dict)
 
     def __str__(self):
         why = ", ".join(f"{k} ×{v}" for k, v in sorted(self.reasons.items(), key=lambda kv: -kv[1]))
@@ -2605,9 +2611,11 @@ class _Writer:
         """PL, BS and CF sheets for an entity, as references to the Model sheet (the plain style)."""
         from .layouts import Stage
 
-        def sheet(title):
-            ws = wb.create_sheet(_sheet_name(title))
-            ws.append([title, "", *labels])
+        def sheet(key):
+            title = _sheet_title(wb, e.name, key)
+            self.report.statements[(e.name, key)] = title
+            ws = wb.create_sheet(title)
+            ws.append([f"{e.name} {key}", "", *labels])
             ws.cell(1, 1).font = bold
             ws.column_dimensions["A"].width = 40
             ws.freeze_panes = "C2"
@@ -2627,7 +2635,7 @@ class _Writer:
             return [f"={self.ref(node, t, qualified=True)}" for t in range(self.n)]
 
         from openpyxl.styles import Font
-        pl = sheet(f"{e.name} PL")
+        pl = sheet("PL")
         for k in e.layout.pl:
             if isinstance(k, Stage):
                 put(pl, e.label(k.name), refs(getattr(e.pl, k.name)), strong=True)
@@ -2642,7 +2650,7 @@ class _Writer:
             for component in e._oci_components.values():
                 put(pl, component.name, refs(component.line), level=1)
             put(pl, e.label("comprehensive_income"), refs(e.comprehensive_income), strong=True)
-        bs = sheet(f"{e.name} BS")
+        bs = sheet("BS")
         for side, title in (("asset", "total assets"), ("liability", "total liabilities")):
             first = bs.max_row + 1
             for a in e._accounts:
@@ -2658,7 +2666,7 @@ class _Writer:
                     cells = [f"{c}+{self.ref(e._cum_profit, t, qualified=True)}" for t, c in enumerate(cells)]
                 put(bs, e._account_name(a), cells, level=1)
         put(bs, "total equity", refs(e._equity_total), strong=True)
-        cf = sheet(f"{e.name} CF")
+        cf = sheet("CF")
         rows = [put(cf, f"{cls} cash flow", refs(getattr(e.cf, cls))) for cls in _cf_classes(e)]
         put(cf, "net change in cash", ["=" + "+".join(f"{_col(FIRST_COL - 1 + t)}{r}" for r in rows)
                                        for t in range(self.n)], strong=True)
@@ -2742,7 +2750,9 @@ class _Statements:
         from openpyxl.styles import Alignment, Border, PatternFill, Side
         st, F = self.st, self.w.font
         name = _SHEET_KEYS[st.language][("IS", "BS", "CF", "SC").index(key)]
-        ws = self.wb.create_sheet(_sheet_name(f"{self.e.name} {name}"))
+        title = _sheet_title(self.wb, self.e.name, name)
+        self.w.report.statements[(self.e.name, name)] = title
+        ws = self.wb.create_sheet(title)
         last = FIRST_COL - 1 + self.n
         on_band = "FFFFFF" if st.band else None
         if st.dollars:                       # a filing: company, statement, unit on three lines
@@ -3341,9 +3351,29 @@ def _default_name(kind: str) -> str:
     return ledger.AUTOMATIC_NAMES[kind]
 
 
-def _sheet_name(title: str) -> str:
-    r"""Excel sheet names: at most 31 characters, none of []:*?/\ and no quotes (they need escaping)."""
-    return "".join(ch for ch in title if ch not in "[]:*?/\\'")[:31]
+def _sheet_title(wb, name: str, statement: str) -> str:
+    r"""A sheet title for one statement of an entity that Excel accepts: at most 31 UTF-16 code units, none of
+    []:*?/\ or control characters and no quotes, and distinct from the workbook's sheets. A long name is cut, never the
+    statement; an entity whose name cuts to a title already taken gets a number before the statement."""
+    name = placement._SHEET_FORBIDDEN.sub("", name).replace("'", "")
+    while placement._OOXML_ESCAPE.search(name):
+        name = placement._OOXML_ESCAPE.sub(lambda m: m.group()[1:], name)
+    taken = {_fold(s) for s in wb.sheetnames}
+    n = 1
+    while True:
+        tail = f" {statement}" if n == 1 else f" {n} {statement}"
+        cut = name
+        while placement._excel_length(cut + tail) > 31:
+            cut = cut[:-1]
+        title = (cut.rstrip() + tail).strip()
+        if _fold(title) not in taken:
+            return title
+        n += 1
+
+
+def _fold(title: str) -> str:
+    # casefold() alone keeps "ı IS" apart from "I IS"; spreadsheet apps treat them as the same sheet
+    return title.upper().casefold()
 
 
 def _boolean(node) -> bool:

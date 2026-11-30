@@ -238,7 +238,7 @@ internal = ["__init__", "row"]
 [type."Report"]
 receiver = "r.to_excel"
 public = []
-readonly = ["data", "formulas", "guarded", "reasons", "unnamed", "unplaced", "values"]
+readonly = ["data", "formulas", "guarded", "reasons", "statements", "unnamed", "unplaced", "values"]
 internal = ["__init__"]
 
 [type."CircularReferenceWarning"]

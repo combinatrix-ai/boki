@@ -1574,3 +1574,41 @@ def test_names_labels_and_panel_text_stay_text_in_excel(tmp_path, style):
     shown = {c.value for c in cells}
     for suffix in ("growth", "source", "section", "row", "panel", "column", "label", "value"):
         assert any(v.startswith(f"{TEXT} {suffix}") for v in shown), suffix
+
+
+@pytest.mark.parametrize("style", [b.styles.banker, b.styles.plain], ids=["banker", "plain"])
+@pytest.mark.parametrize("names", [
+    ("Acme Manufacturing Holdings Ltd East", "Acme Manufacturing Holdings Ltd West"),
+    ("\N{GRINNING FACE}" * 15, "\N{GRINNING FACE}" * 16),
+    ("I", "\N{LATIN SMALL LETTER DOTLESS I}"),
+    ("Plan__x0041_", "PlanA"),
+], ids=["long", "emoji", "dotless-i", "ooxml-escape"])
+def test_statement_sheet_names_fit_excel_and_keep_the_statement(tmp_path, style, names):
+    import openpyxl
+
+    from boki.placement import _OOXML_ESCAPE, _excel_length
+    m = b.Model("m", start="2027-01", periods=2, step=year)
+    for name in names:
+        co = m.entity(name, standard=b.USGAAP, currency=USD)
+        co.bs.opening(cash=10 * USD)
+        co.pl.revenue("sales", 100 * USD)
+    path = tmp_path / "names.xlsx"
+    report = m.render().to_excel(path, style)
+    titles = list(report.statements.values())
+    assert len({t.upper().casefold() for t in titles}) == len(titles) >= 6
+    assert all(t.rsplit(" ", 1)[-1] == statement for (_, statement), t in report.statements.items())
+    sheetnames = openpyxl.load_workbook(path).sheetnames
+    assert set(titles) <= set(sheetnames)
+    assert all(_excel_length(n) <= 31 and not _OOXML_ESCAPE.search(n) for n in sheetnames), sheetnames
+
+
+@pytest.mark.parametrize("name", ["S" * 32, "\N{GRINNING FACE}" * 16, "Plan/2027", "Q1:Q2", "", "'Plan", "a\x01b",
+                                  "a\ufffeb", "History", "history", "Plan_x0041_"])
+def test_a_placed_sheet_name_excel_cannot_hold_is_rejected(name):
+    with pytest.raises(ValueError, match="sheet"):
+        b.sheet(name, [])
+
+
+@pytest.mark.parametrize("name", ["O'Brien", "Plan 2027-28 (base)", "\N{GRINNING FACE}" * 15, "Historical"])
+def test_a_placed_sheet_name_excel_holds_is_accepted(name):
+    assert b.sheet(name, []).name == name
