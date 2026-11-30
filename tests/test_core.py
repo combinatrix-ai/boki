@@ -732,6 +732,40 @@ def test_npv_at_a_fraction_with_a_rate_per_period_is_rejected():
         npv(flows, rate, at=-0.5)
 
 
+def test_reading_before_the_first_period_inside_a_series_function_is_an_error():
+    m = b.Model("m", start="2027-01", periods=3, step=b.year)
+    x = m.series("x", data={0: 1, 1: 2, 2: 3})
+
+    @m.series
+    def previous(t):
+        return x[t - 1]
+
+    r = m.render()
+    with pytest.raises(IndexError, match="before the first period"):
+        r[previous]
+
+
+def test_a_negative_key_outside_a_series_function_still_counts_from_the_last_period():
+    m = b.Model("m", start="2027-01", periods=3, step=b.year)
+    x = m.series("x", data={0: 1, 1: 2, 2: 3})
+    assert m.render()[x[-1]] == 3
+
+
+def test_a_negative_key_from_an_input_is_an_error_inside_a_series_function():
+    m = b.Model("m", start="2027-01", periods=3, step=b.year)
+    x = m.series("x", data={0: 11, 1: 22, 2: 33})
+    key = m.input("key", -1)
+
+    @m.series
+    def picked(t):
+        return x[key]
+
+    r = m.render()
+    assert r[x[key]] == 33
+    with pytest.raises(IndexError, match="before the first period"):
+        r[picked]
+
+
 def test_npv_writes_at_into_excel_as_a_number(tmp_path):
     import enum
     from fractions import Fraction

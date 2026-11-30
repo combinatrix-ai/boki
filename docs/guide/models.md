@@ -121,8 +121,8 @@ When a rule is easier to write as Python than as an expression, decorate a funct
 [0.1, 0.1, 0.1, 0.0, 0.0]
 ```
 
-The `t == 0` case is not optional. A negative index counts from the last period, so `customers[t - 1]` in the first
-period reads the last one, which depends on the first, and the render stops with a {py:class}`~boki.CycleError`.
+The `t == 0` case is not optional. Inside a function series a negative period is an error, so `customers[t - 1]` in
+the first period stops the render with an `IndexError` instead of reading the last period.
 
 A function series runs Python, so the Excel output cannot turn it into a formula. `to_excel` writes its values instead,
 highlighted. Prefer an expression when the result should stay live in Excel.

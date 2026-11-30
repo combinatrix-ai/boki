@@ -1045,3 +1045,20 @@ def test_beancount_export_accepts_commodity_names_beancount_reads(currency):
     co.pl.sga("Rent", 50 * JPY / month)
     _, errors, _ = loader.load_string(to_beancount(m.render(), co, currency=currency))
     assert errors == []
+
+
+def test_an_asset_completed_in_the_first_period_depreciates_from_its_opening_balance():
+    m = b.Model("plant", start="2027-01", periods=3, step=year)
+    co = m.entity("plant", standard=b.USGAAP, currency=USD)
+    co.bs.opening(cash=10 * USD)
+    plant = co.bs.construction("plant", spend=0 * USD, complete_at="2027", life=2 * year, opening=120 * USD)
+    r = m.render()
+    assert r[plant.depreciation] == pytest.approx([60, 60, 0])
+
+
+def test_an_asset_sold_in_the_first_period_sells_at_its_opening_book_value():
+    m = b.Model("sale", start="2027-01", periods=3, step=year)
+    co = m.entity("sale", standard=b.USGAAP, currency=USD)
+    co.bs.opening(cash=10 * USD)
+    co.bs.fixed_asset("oven", opening=100 * USD, depreciation={0: 10 * USD}, sell_at="2027")
+    assert m.render()[co.bs.cash][0] == pytest.approx(10 + 100 - 10)

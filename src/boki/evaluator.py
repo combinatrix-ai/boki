@@ -135,11 +135,15 @@ class Render:
         self._sparse.clear()
 
     # ---- helpers used by nodes -------------------------------------------------
-    def period_index(self, key) -> int:
-        if hasattr(key, "_eval"):          # a scalar series such as an input
+    def period_key(self, key):
+        """The key itself, or the value of a scalar series (such as an input) that supplies it."""
+        if hasattr(key, "_eval"):
             key = self.value(key, None)
             key = int(key) if isinstance(key, float) and key.is_integer() else key
-        return self.model.timeline.index(key)
+        return key
+
+    def period_index(self, key) -> int:
+        return self.model.timeline.index(self.period_key(key))
 
     def sparse(self, node) -> dict[int, Any]:
         cached = self._sparse.get(id(node))

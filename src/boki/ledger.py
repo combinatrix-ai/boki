@@ -1868,7 +1868,7 @@ class BS:
                     def sold(t, _i=sell_at):
                         if t != evaluator.current().period_index(_i):
                             return 0
-                        return book[t - 1] - dep_line[t]
+                        return book.opening[t] - dep_line[t]
                     proceeds = Fn(sold, name=f"{name} proceeds", unit=book.unit)
                 e._post(f"{name} (sold)", proceeds, debit=e._cash_account, credit=acct)
             item = LineItem(name, book, e, k.name, acct)
@@ -2066,7 +2066,7 @@ class BS:
                         if t < start:
                             return 0
                         cost = book[start - 1] if start > 0 else book.opening[0]
-                        return min(cost * e.model.timeline.periods[t].months / life_months, book[t - 1])
+                        return min(cost * e.model.timeline.periods[t].months / life_months, book.opening[t])
                     dep_s = Fn(dep, name=f"{name}: depreciation", unit=book.unit)
                 item.depreciation = e.pl.__dict__[e.layout.depreciation_kind](
                     f"{name} depreciation", dep_s, against=acct, category=category)

@@ -152,10 +152,11 @@ class Series:
         Parameters
         ----------
         t : int, str, date, or Series
-            The period. An integer is a period index from 0, and a negative integer counts from the last period. A
-            string is a period label (``"2028"``, ``"2027-04"``) or a date (``"2027-04-15"``, ``"2027/04"``) inside
-            the period. A `datetime.date` is read the same way. A scalar series, such as an input, supplies the key
-            when the model is rendered.
+            The period. An integer is a period index from 0. While writing the model, a negative integer counts from
+            the last period; inside an ``@m.series`` function it is an error, so ``x[t - 1]`` at ``t == 0`` cannot
+            read the last period. A string is a period label (``"2028"``, ``"2027-04"``) or a date (``"2027-04-15"``,
+            ``"2027/04"``) inside the period. A `datetime.date` is read the same way. A scalar series, such as an
+            input, supplies the key when the model is rendered.
 
         Returns
         -------
@@ -167,7 +168,8 @@ class Series:
         Raises
         ------
         IndexError
-            At evaluation, if the period is outside the model's timeline.
+            At evaluation, if the period is outside the model's timeline, or if an ``@m.series`` function reads a
+            negative integer period.
         TypeError
             At evaluation, if the key is a bool.
 
@@ -195,11 +197,18 @@ class Series:
         ...     return 10 if sales[t] > 100 else 0
         >>> m.render()[bonus]
         [0, 10, 0]
-        """  # noqa: DOC105, DOC106, DOC107, DOC203, DOC502
+        """  # noqa: DOC105, DOC106, DOC107, DOC203, DOC503
         r = evaluator.current()
-        if r is not None:
-            return r.value(self, None if self.scalar else r.period_index(t))
-        return At(self, t)
+        if r is None:
+            return At(self, t)
+        if self.scalar:
+            return r.value(self, None)
+        key = r.period_key(t)
+        # Python's "count from the end" would make x[t - 1] at t = 0 read the last period, silently.
+        if isinstance(key, int) and key < 0:
+            raise IndexError(f"{self.name or 'series'}[{key}]: period {key} is before the first period; in an "
+                             "@m.series function check t first (if t == 0: ...) or use .lag()")
+        return r.value(self, r.period_index(key))
 
     def __iter__(self):
         # Without this, Python would iterate through __getitem__ forever (s[0], s[1], ... never raise).
