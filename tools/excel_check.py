@@ -115,7 +115,7 @@ def check(plan_dir: Path, keep: Path | None = None) -> dict:
     wb = openpyxl.load_workbook(out)
     st = excel.styles.banker
     from boki.layouts import Stage
-    for e in result.model.entities:
+    for e in w.books:
         sheets_of = {k: report.statements[(e.name, k)] for k in ("IS", "BS", "CF")}
         groups = excel.column_groups(result.model, e, st)
         want = [(sheets_of["IS"], st.label(k.name, e.standard), getattr(e.pl, k.name), False)
