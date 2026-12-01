@@ -77,3 +77,16 @@ def test_unit_divided_by_a_quantity():
     usd, cf = b.unit("USD"), b.unit("cf")
     per_mcf = 8 * (usd / (1000 * cf))
     assert (per_mcf * (30 * cf)).value == pytest.approx(0.24)
+
+
+def test_quantity_comparison_preserves_units_and_defers_to_series():
+    from boki.units import W
+    assert 2 * kW == 2000 * W
+    assert {2 * kW: "power"}[2000 * W] == "power"
+    assert 2 * USD != 2 * EUR
+    m = b.Model("quantity", start=0, periods=2, step=year)
+    amounts = m.series("amounts", data={0: 2 * USD, 1: 4 * USD})
+    r = m.render()
+    assert r[3 * USD < amounts] == [False, True]
+    assert r[2 * USD == amounts] == [True, False]
+    assert r[2 * USD != amounts] == [False, True]

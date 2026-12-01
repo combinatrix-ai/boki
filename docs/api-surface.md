@@ -505,6 +505,7 @@ Generated from `docs/reference/public-api.toml` by `tools/api_inventory.py`. Do 
 |---|---|---|---|---:|---|
 | `__abs__` | public | method | numpydoc | 0 | `()` |
 | `__add__` | public | method | numpydoc | 0 | `(o)` |
+| `__eq__` | public | method | numpydoc | 0 | `(other)` |
 | `__ge__` | public | method | numpydoc | 0 | `(o)` |
 | `__gt__` | public | method | numpydoc | 0 | `(o)` |
 | `__le__` | public | method | numpydoc | 0 | `(o)` |
@@ -518,8 +519,8 @@ Generated from `docs/reference/public-api.toml` by `tools/api_inventory.py`. Do 
 | `__rtruediv__` | public | method | numpydoc | 0 | `(o)` |
 | `__sub__` | public | method | numpydoc | 0 | `(o)` |
 | `__truediv__` | public | method | numpydoc | 0 | `(o)` |
-| `dims` | readonly | attribute | - | 0 |  |
-| `value` | readonly | attribute | - | 6 |  |
+| `dims` | readonly | property | numpydoc | 0 |  |
+| `value` | readonly | property | numpydoc | 6 |  |
 | `__float__` | internal | method | none | 0 | `()` |
 | `__init__` | internal | method | summary | 0 | `(base_value: 'float', dims: 'frozenset')` |
 | `of` | internal | method | none | 0 | `(x, unit: 'Unit')` |

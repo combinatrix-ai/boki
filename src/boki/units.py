@@ -369,13 +369,6 @@ class Quantity:
     dims : frozenset
         The dimension, as for `Unit.dims`.
 
-    Attributes
-    ----------
-    value : float
-        The value in base units: currency units, W, W×h, and months.
-    dims : frozenset
-        The dimension, as ``(dimension name, exponent)`` pairs.
-
     See Also
     --------
     boki.units.Unit : A unit of measure.
@@ -384,8 +377,8 @@ class Quantity:
     Notes
     -----
     Write quantities by multiplying a number by a unit; the constructor is listed for completeness. A plain number
-    and a quantity with dimensions do not mix, except ``0``, which fits any unit. Quantities do not define ``==``,
-    which compares identity: compare ``a.value == b.value`` after checking the dimensions. A quantity of months
+    and a quantity with dimensions do not mix, except ``0``, which fits any unit. Two quantities are equal
+    when their dimensions and their values in base units match. A quantity of months
     added to or subtracted from a date shifts the date, as ``date + 3 * month`` does. When one operand is a
     `Series`, the operation gives a series.
 
@@ -406,12 +399,46 @@ class Quantity:
     [('USD', 1), ('month', -1)]
     """
 
-    value: float
-    dims: frozenset
-
     def __init__(self, base_value: float, dims: frozenset):
-        self.value, self.dims = base_value, dims   # value already in base units
+        self._value, self._dims = base_value, dims   # value already in base units
         self.shown: "Unit | None" = None
+
+    @property
+    def value(self) -> float:
+        """Return the quantity in base units.
+
+        Returns
+        -------
+        float
+            The value after applying the scale of the unit.
+
+        Examples
+        --------
+        >>> from boki.units import kW
+        >>> (3 * kW).value
+        3000.0
+        """
+        return self._value
+
+    @property
+    def dims(self) -> frozenset:
+        """Return the dimensions of the quantity.
+
+        Returns
+        -------
+        frozenset
+            Pairs of a dimension name and its exponent.
+
+        Examples
+        --------
+        >>> from boki.units import kW
+        >>> sorted((3 * kW).dims)
+        [('W', 1)]
+        """
+        return self._dims
+
+    def __hash__(self):
+        return hash((self.value, self.dims))
 
     @staticmethod
     def of(x, unit: Unit):
@@ -841,7 +868,33 @@ class Quantity:
             raise UnitError(f"cannot raise {_describe(self.dims)} to a non-integer power")
         return Quantity(self.value ** k, _dims({n: e * k for n, e in self.dims}))
 
+    def __eq__(self, other):
+        """Return whether both quantities have the same dimensions and base value.
+
+        Parameters
+        ----------
+        other : Quantity or Series
+            The quantity to compare, or a series for a per-period comparison.
+
+        Returns
+        -------
+        bool or Series
+            Equality of the quantities or a per-period comparison.
+
+        Examples
+        --------
+        >>> from boki.units import W, kW
+        >>> 1000 * W == 1 * kW
+        True
+        """  # noqa: DOC105, DOC106, DOC107, DOC203
+        if isinstance(other, Quantity):
+            return self.dims == other.dims and self.value == other.value
+        return NotImplemented
+
     def _cmp(self, o, op):
+        from .series import Series
+        if isinstance(o, Series):
+            return NotImplemented
         return op(self.value, self._same(o, "compare"))
 
     def __lt__(self, o):
@@ -849,13 +902,13 @@ class Quantity:
 
         Parameters
         ----------
-        o : Quantity or number
+        o : Quantity, number, or Series
             The value to compare with. A `Quantity` must have the same dimensions as this one. A plain number is
-            accepted only if it is ``0`` or this quantity is dimensionless.
+            accepted only if it is ``0`` or this quantity is dimensionless. A series compares per period.
 
         Returns
         -------
-        bool
+        bool or Series
             Whether the value in base units is less than ``o``'s.
 
         Raises
@@ -871,8 +924,7 @@ class Quantity:
 
         Notes
         -----
-        To compare a quantity with a `Series`, write the series on the left (``series > quantity``): a quantity
-        on the left raises a `TypeError` for a series, because the comparison does not defer to the series.
+        Either operand can be a series for a per-period comparison.
 
         Examples
         --------
@@ -889,12 +941,12 @@ class Quantity:
 
         Parameters
         ----------
-        o : Quantity or number
+        o : Quantity, number, or Series
             The value to compare with, with the rules of `Quantity.__lt__`.
 
         Returns
         -------
-        bool
+        bool or Series
             Whether the value in base units is at most ``o``'s.
 
         Raises
@@ -920,12 +972,12 @@ class Quantity:
 
         Parameters
         ----------
-        o : Quantity or number
+        o : Quantity, number, or Series
             The value to compare with, with the rules of `Quantity.__lt__`.
 
         Returns
         -------
-        bool
+        bool or Series
             Whether the value in base units is greater than ``o``'s.
 
         Raises
@@ -951,12 +1003,12 @@ class Quantity:
 
         Parameters
         ----------
-        o : Quantity or number
+        o : Quantity, number, or Series
             The value to compare with, with the rules of `Quantity.__lt__`.
 
         Returns
         -------
-        bool
+        bool or Series
             Whether the value in base units is at least ``o``'s.
 
         Raises

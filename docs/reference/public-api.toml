@@ -99,7 +99,7 @@ internal = ["__init__"]
 
 [type."Quantity"]
 path = "boki.units.Quantity"
-public = ["__abs__", "__add__", "__ge__", "__gt__", "__le__", "__lt__", "__mul__", "__neg__", "__pow__", "__radd__", "__rmul__", "__rsub__", "__rtruediv__", "__sub__", "__truediv__"]
+public = ["__abs__", "__add__", "__eq__", "__ge__", "__gt__", "__le__", "__lt__", "__mul__", "__neg__", "__pow__", "__radd__", "__rmul__", "__rsub__", "__rtruediv__", "__sub__", "__truediv__"]
 readonly = ["dims", "value"]
 internal = ["__float__", "__init__", "of", "shown", "where"]
 
