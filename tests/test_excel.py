@@ -1612,3 +1612,18 @@ def test_a_placed_sheet_name_excel_cannot_hold_is_rejected(name):
 @pytest.mark.parametrize("name", ["O'Brien", "Plan 2027-28 (base)", "\N{GRINNING FACE}" * 15, "Historical"])
 def test_a_placed_sheet_name_excel_holds_is_accepted(name):
     assert b.sheet(name, []).name == name
+
+
+def test_literal_escape_in_label_survives_spreadsheet_text_decoding(tmp_path):
+    import re
+    import openpyxl
+    label = "Margin _x0041__x005F_"
+    m = b.Model("labels", start=0, periods=2, step=year)
+    m.series(label, data={0: 1, 1: 2})
+    path = tmp_path / "escapes.xlsx"
+    m.render().to_excel(path)
+    cells = openpyxl.load_workbook(path, rich_text=True)["Model"]["A"]
+    runs = next(c.value for c in cells if str(c.value) == label)
+    assert isinstance(runs, openpyxl.cell.rich_text.CellRichText)
+    assert all(not re.search(r"_x[0-9A-Fa-f]{4}_", run) for run in runs)
+    assert label in [c.value for c in openpyxl.load_workbook(path)["Model"]["A"]]

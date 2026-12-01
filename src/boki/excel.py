@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import operator
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -2197,6 +2198,7 @@ class _Writer:
 
     def write(self, path):
         import openpyxl
+        from openpyxl.cell.rich_text import CellRichText
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
         st = self.style
@@ -2311,6 +2313,9 @@ class _Writer:
             # _cells, not iter_rows(): iter_rows() would create a cell at every empty position it passes
             for c in sheet._cells.values():
                 if isinstance(c.value, str) and c not in self.computed_cells:
+                    # Readers decode OOXML escapes per text run. Keep their literal spelling in the cell.
+                    if placement._OOXML_ESCAPE.search(c.value):
+                        c.value = CellRichText([part for part in re.split("(_)", c.value) if part])
                     c.data_type = "s"
         wb.save(path)
         return self.report
