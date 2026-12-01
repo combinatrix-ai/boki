@@ -785,3 +785,12 @@ def test_npv_writes_at_into_excel_as_a_number(tmp_path):
     formulas = [c.value for row in openpyxl.load_workbook(tmp_path / "npv.xlsx")["Model"].iter_rows() for c in row
                 if isinstance(c.value, str) and "NPV(" in c.value]
     assert len(formulas) == 2 and not any("Offset" in f or "Fraction" in f for f in formulas), formulas
+
+
+def test_npv_at_fractional_period_requires_real_discount_factor():
+    m = b.Model("valuation", start=0, periods=2, step=b.year)
+    flows = m.series("flows", data={0: 10, 1: 20})
+    rate = m.input("rate", -1.5)
+    with pytest.raises(ValueError, match="fractional valuation period"):
+        m.render()[npv(flows, rate, at=-0.5)]
+    assert m.render()[npv(flows, rate)] == pytest.approx(60)

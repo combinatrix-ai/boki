@@ -387,7 +387,7 @@ def npv(cash_flows, rate, at: float = -1, initial=None) -> Series:
         ``rate * m.period_length``.
     ValueError
         At construction, if ``at`` is not finite, or if ``rate`` is a `Series` that varies by period and ``at`` is
-        not an integer from ``-1``.
+        not an integer from ``-1``. At evaluation, if the constant rate is below -100% and ``at`` is fractional.
     IndexError
         At evaluation, if ``rate`` is a `Series` that varies by period and ``at`` is after the last period.
 
@@ -445,6 +445,8 @@ def npv(cash_flows, rate, at: float = -1, initial=None) -> Series:
 
     def value(cf, rr, c0):
         r = rr[0]
+        if r < -1 and not isinstance(at, int):
+            raise ValueError("npv: a fractional valuation period requires a discount rate of at least -100%")
         return c0[0] * (1 + r) ** (at + 1) + sum((c or 0) / (1 + r) ** (t - at) for t, c in enumerate(cf))
     return Reduce(value, cash_flows, rate, first, unit=unit,
                   excel=lambda cf, r, c0: f"({c0}+NPV({r},{cf}))*(1+{r})^({at}+1)", excel_first=(1, 2))
